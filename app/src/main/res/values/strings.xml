@@ -1,0 +1,37 @@
+<resources>
+    <string name="app_name">Message Relay</string>
+    <string name="top_bar_title">Message Relay</string>
+    <string name="tab_rules">Rules</string>
+    <string name="tab_logs">Logs</string>
+    <string name="tab_guide">Guide</string>
+    <string name="fab_add_rule">Add rule</string>
+    <string name="status_running">Auto relay active</string>
+    <string name="status_running_desc">Safely forward matching new messages.</string>
+    <string name="status_stopped">Auto relay paused</string>
+    <string name="status_stopped_desc">Turn on the switch to start listening for incoming messages.</string>
+    <string name="empty_state_title">No relay rules yet</string>
+    <string name="empty_state_desc">Tap the + button to create your first rule.</string>
+    <string name="rule_target_format">%1$s · %2$s</string>
+    <string name="rule_sender_label">Sender: %1$s</string>
+    <string name="rule_body_label">Body: %1$s</string>
+    <string name="sms_label">SMS</string>
+    <string name="action_edit">Edit</string>
+    <string name="action_delete">Delete</string>
+    <string name="dialog_new_rule">New relay rule</string>
+    <string name="dialog_edit_rule">Edit relay rule</string>
+    <string name="field_rule_name">Rule name</string>
+    <string name="field_sender">Sender contains (optional)</string>
+    <string name="field_body">Body keyword (optional)</string>
+    <string name="field_sms_target">Recipient phone number</string>
+    <string name="field_webhook_target">HTTPS webhook URL</string>
+    <string name="action_save">Save</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="logs_title">Recent relay history</string>
+    <string name="logs_clear_all">Clear all</string>
+    <string name="guide_privacy_title">Privacy</string>
+    <string name="guide_privacy_body">Only forward to devices you own and trusted recipients. One-time passcodes and financial messages are sensitive information and should not be forwarded at someone else’s request.</string>
+    <string name="guide_steps_title">How to use</string>
+    <string name="guide_steps_body">1. Register recipients and filters in the Rules tab.\n2. Turn on the switch and allow SMS permissions.\n3. New SMS matching the rules will be relayed automatically.\n4. Check the result in the Logs tab.</string>
+    <string name="guide_scope_title">Supported range</string>
+    <string name="guide_scope_body">The current version supports SMS receive → SMS or HTTPS webhook relay. MMS, notification access, email, Telegram, and backups can be added in a later update.</string>
+</resources>

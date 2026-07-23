@@ -1,0 +1,37 @@
+<resources>
+    <string name="app_name">메시지 릴레이</string>
+    <string name="top_bar_title">메시지 릴레이</string>
+    <string name="tab_rules">규칙</string>
+    <string name="tab_logs">기록</string>
+    <string name="tab_guide">안내</string>
+    <string name="fab_add_rule">규칙 추가</string>
+    <string name="status_running">자동 전달 작동 중</string>
+    <string name="status_running_desc">일치하는 새 문자를 안전하게 전달합니다.</string>
+    <string name="status_stopped">자동 전달 멈춤</string>
+    <string name="status_stopped_desc">스위치를 켜면 수신 문자 감지를 시작합니다.</string>
+    <string name="empty_state_title">아직 전달 규칙이 없습니다</string>
+    <string name="empty_state_desc">+ 버튼을 눌러 첫 규칙을 만드세요</string>
+    <string name="rule_target_format">%1$s · %2$s</string>
+    <string name="rule_sender_label">발신자: %1$s</string>
+    <string name="rule_body_label">본문: %1$s</string>
+    <string name="sms_label">SMS</string>
+    <string name="action_edit">수정</string>
+    <string name="action_delete">삭제</string>
+    <string name="dialog_new_rule">새 전달 규칙</string>
+    <string name="dialog_edit_rule">전달 규칙 수정</string>
+    <string name="field_rule_name">규칙 이름</string>
+    <string name="field_sender">발신자 포함 (선택)</string>
+    <string name="field_body">본문 키워드 (선택)</string>
+    <string name="field_sms_target">받을 전화번호</string>
+    <string name="field_webhook_target">HTTPS 웹훅 URL</string>
+    <string name="action_save">저장</string>
+    <string name="action_cancel">취소</string>
+    <string name="logs_title">최근 전달 기록</string>
+    <string name="logs_clear_all">전체 삭제</string>
+    <string name="guide_privacy_title">개인정보 보호</string>
+    <string name="guide_privacy_body">본인 소유 기기와 신뢰하는 수신처에만 전달하세요. 인증번호·금융 문자는 민감정보이며, 타인의 요청으로 설치하거나 전달하면 안 됩니다.</string>
+    <string name="guide_steps_title">사용 순서</string>
+    <string name="guide_steps_body">1. 규칙 탭에서 받을 대상과 필터를 등록합니다.\n2. 상단 스위치를 켜고 SMS 권한을 허용합니다.\n3. 새 SMS가 조건과 일치하면 자동 전달됩니다.\n4. 기록 탭에서 성공 여부를 확인합니다.</string>
+    <string name="guide_scope_title">지원 범위</string>
+    <string name="guide_scope_body">현재 버전은 SMS 수신 → SMS 또는 HTTPS 웹훅 전달을 지원합니다. MMS, 알림 접근, 이메일, 텔레그램, 백업은 다음 단계에서 추가할 수 있습니다.</string>
+</resources>

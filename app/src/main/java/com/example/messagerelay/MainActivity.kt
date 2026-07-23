@@ -1,6 +1,7 @@
 package com.example.messagerelay
 
 import android.Manifest
+import android.content.res.Resources
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -16,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import java.text.SimpleDateFormat
@@ -33,6 +35,8 @@ private val Blue = Color(0xFF315CEA)
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun RelayApp(store: RelayStore) {
+    val context = LocalContext.current
+    val strings = remember(context) { context.resources }
     var tab by remember { mutableIntStateOf(0) }
     var rules by remember { mutableStateOf(store.rules()) }
     var running by remember { mutableStateOf(store.isRunning()) }
@@ -52,15 +56,15 @@ fun RelayApp(store: RelayStore) {
         Scaffold(
             topBar = {
                 CenterAlignedTopAppBar(
-                    title = { Text("메시지 릴레이", fontWeight = FontWeight.Bold) }
+                    title = { Text(strings.getString(R.string.top_bar_title), fontWeight = FontWeight.Bold) }
                 )
             },
             bottomBar = {
                 NavigationBar {
                     val tabs = listOf(
-                        "규칙" to Icons.Default.FilterAlt,
-                        "기록" to Icons.Default.History,
-                        "안내" to Icons.Default.Security
+                        strings.getString(R.string.tab_rules) to Icons.Default.FilterAlt,
+                        strings.getString(R.string.tab_logs) to Icons.Default.History,
+                        strings.getString(R.string.tab_guide) to Icons.Default.Security
                     )
                     tabs.forEachIndexed { index, entry ->
                         NavigationBarItem(
@@ -78,13 +82,14 @@ fun RelayApp(store: RelayStore) {
                         onClick = { editing = null; showEditor = true },
                         containerColor = Blue,
                         contentColor = Color.White
-                    ) { Icon(Icons.Default.Add, contentDescription = "규칙 추가") }
+                    ) { Icon(Icons.Default.Add, contentDescription = strings.getString(R.string.fab_add_rule)) }
                 }
             }
         ) { padding ->
             Box(Modifier.padding(padding).fillMaxSize()) {
                 when (tab) {
                     0 -> RulesScreen(
+                        strings = strings,
                         rules = rules,
                         running = running,
                         onRunning = { value ->
@@ -112,8 +117,8 @@ fun RelayApp(store: RelayStore) {
                             store.saveRules(rules)
                         }
                     )
-                    1 -> LogsScreen(store)
-                    else -> GuideScreen()
+                    1 -> LogsScreen(store, strings)
+                    else -> GuideScreen(strings)
                 }
             }
         }
@@ -134,6 +139,7 @@ fun RelayApp(store: RelayStore) {
 
 @Composable
 private fun RulesScreen(
+    strings: Resources,
     rules: List<RelayRule>,
     running: Boolean,
     onRunning: (Boolean) -> Unit,
@@ -164,12 +170,12 @@ private fun RulesScreen(
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
-                            if (running) "자동 전달 작동 중" else "자동 전달 멈춤",
+                            if (running) strings.getString(R.string.status_running) else strings.getString(R.string.status_stopped),
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            if (running) "일치하는 새 문자를 안전하게 전달합니다"
-                            else "스위치를 켜면 수신 문자 감지를 시작합니다",
+                            if (running) strings.getString(R.string.status_running_desc)
+                            else strings.getString(R.string.status_stopped_desc),
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
@@ -187,8 +193,8 @@ private fun RulesScreen(
                 ) {
                     Icon(Icons.Default.Rule, null, Modifier.size(54.dp), tint = Color.Gray)
                     Spacer(Modifier.height(12.dp))
-                    Text("아직 전달 규칙이 없습니다", fontWeight = FontWeight.Bold)
-                    Text("+ 버튼을 눌러 첫 규칙을 만드세요", color = Color.Gray)
+                    Text(strings.getString(R.string.empty_state_title), fontWeight = FontWeight.Bold)
+                    Text(strings.getString(R.string.empty_state_desc), color = Color.Gray)
                 }
             }
         }
@@ -200,7 +206,11 @@ private fun RulesScreen(
                         Column(Modifier.weight(1f)) {
                             Text(rule.name, fontWeight = FontWeight.Bold)
                             Text(
-                                "${if (rule.targetType == TargetType.SMS) "SMS" else "웹훅"} · ${mask(rule.target)}",
+                                strings.getString(
+                                    R.string.rule_target_format,
+                                    if (rule.targetType == TargetType.SMS) strings.getString(R.string.sms_label) else "웹훅",
+                                    mask(rule.target)
+                                ),
                                 color = Color.Gray
                             )
                         }
@@ -209,16 +219,16 @@ private fun RulesScreen(
                     if (rule.senderContains.isNotBlank() || rule.bodyContains.isNotBlank()) {
                         Text(
                             listOfNotNull(
-                                rule.senderContains.takeIf { it.isNotBlank() }?.let { "발신자: $it" },
-                                rule.bodyContains.takeIf { it.isNotBlank() }?.let { "본문: $it" }
+                                rule.senderContains.takeIf { it.isNotBlank() }?.let { strings.getString(R.string.rule_sender_label, it) },
+                                rule.bodyContains.takeIf { it.isNotBlank() }?.let { strings.getString(R.string.rule_body_label, it) }
                             ).joinToString("  •  "),
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
                     Row(Modifier.align(Alignment.End)) {
-                        TextButton(onClick = { onEdit(rule) }) { Text("수정") }
+                        TextButton(onClick = { onEdit(rule) }) { Text(strings.getString(R.string.action_edit)) }
                         TextButton(onClick = { onDelete(rule) }) {
-                            Text("삭제", color = Color(0xFFB3261E))
+                            Text(strings.getString(R.string.action_delete), color = Color(0xFFB3261E))
                         }
                     }
                 }
@@ -232,6 +242,8 @@ private fun mask(value: String) =
 
 @Composable
 private fun RuleEditor(old: RelayRule?, close: () -> Unit, save: (RelayRule) -> Unit) {
+    val context = LocalContext.current
+    val strings = remember(context) { context.resources }
     var name by remember { mutableStateOf(old?.name ?: "") }
     var sender by remember { mutableStateOf(old?.senderContains ?: "") }
     var body by remember { mutableStateOf(old?.bodyContains ?: "") }
@@ -240,23 +252,23 @@ private fun RuleEditor(old: RelayRule?, close: () -> Unit, save: (RelayRule) -> 
 
     AlertDialog(
         onDismissRequest = close,
-        title = { Text(if (old == null) "새 전달 규칙" else "전달 규칙 수정") },
+        title = { Text(if (old == null) strings.getString(R.string.dialog_new_rule) else strings.getString(R.string.dialog_edit_rule)) },
         text = {
             LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 item {
-                    OutlinedTextField(name, { name = it }, label = { Text("규칙 이름") }, singleLine = true)
+                    OutlinedTextField(name, { name = it }, label = { Text(strings.getString(R.string.field_rule_name)) }, singleLine = true)
                     Spacer(Modifier.height(8.dp))
                     Row {
-                        FilterChip(type == TargetType.SMS, { type = TargetType.SMS }, label = { Text("SMS") })
+                        FilterChip(type == TargetType.SMS, { type = TargetType.SMS }, label = { Text(strings.getString(R.string.sms_label)) })
                         Spacer(Modifier.width(8.dp))
                         FilterChip(type == TargetType.WEBHOOK, { type = TargetType.WEBHOOK }, label = { Text("웹훅") })
                     }
-                    OutlinedTextField(sender, { sender = it }, label = { Text("발신자 포함 (선택)") }, singleLine = true)
-                    OutlinedTextField(body, { body = it }, label = { Text("본문 키워드 (선택)") }, singleLine = true)
+                    OutlinedTextField(sender, { sender = it }, label = { Text(strings.getString(R.string.field_sender)) }, singleLine = true)
+                    OutlinedTextField(body, { body = it }, label = { Text(strings.getString(R.string.field_body)) }, singleLine = true)
                     OutlinedTextField(
                         target,
                         { target = it },
-                        label = { Text(if (type == TargetType.SMS) "받을 전화번호" else "HTTPS 웹훅 URL") },
+                        label = { Text(if (type == TargetType.SMS) strings.getString(R.string.field_sms_target) else strings.getString(R.string.field_webhook_target)) },
                         singleLine = true
                     )
                 }
@@ -275,24 +287,24 @@ private fun RuleEditor(old: RelayRule?, close: () -> Unit, save: (RelayRule) -> 
                 },
                 enabled = name.isNotBlank() && target.isNotBlank() &&
                     (type != TargetType.WEBHOOK || target.startsWith("https://"))
-            ) { Text("저장") }
+            ) { Text(strings.getString(R.string.action_save)) }
         },
-        dismissButton = { TextButton(onClick = close) { Text("취소") } }
+        dismissButton = { TextButton(onClick = close) { Text(strings.getString(R.string.action_cancel)) } }
     )
 }
 
 @Composable
-private fun LogsScreen(store: RelayStore) {
+private fun LogsScreen(store: RelayStore, strings: Resources) {
     var logs by remember { mutableStateOf(store.logs()) }
     Column(Modifier.padding(16.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                "최근 전달 기록",
+                strings.getString(R.string.logs_title),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.weight(1f)
             )
-            TextButton(onClick = { store.clearLogs(); logs = emptyList() }) { Text("전체 삭제") }
+            TextButton(onClick = { store.clearLogs(); logs = emptyList() }) { Text(strings.getString(R.string.logs_clear_all)) }
         }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             items(logs) { log ->
@@ -317,7 +329,7 @@ private fun LogsScreen(store: RelayStore) {
 }
 
 @Composable
-private fun GuideScreen() {
+private fun GuideScreen(strings: Resources) {
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(20.dp),
@@ -329,22 +341,22 @@ private fun GuideScreen() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Warning, null, tint = Color(0xFF8A6200))
                         Spacer(Modifier.width(10.dp))
-                        Text("개인정보 보호", fontWeight = FontWeight.Bold)
+                        Text(strings.getString(R.string.guide_privacy_title), fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.height(8.dp))
-                    Text("본인 소유 기기와 신뢰하는 수신처에만 전달하세요. 인증번호·금융 문자는 민감정보이며, 타인의 요청으로 설치하거나 전달하면 안 됩니다.")
+                    Text(strings.getString(R.string.guide_privacy_body))
                 }
             }
         }
-        item { Text("사용 순서", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
+        item { Text(strings.getString(R.string.guide_steps_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         item {
-            Text("1. 규칙 탭에서 받을 대상과 필터를 등록합니다.\n2. 상단 스위치를 켜고 SMS 권한을 허용합니다.\n3. 새 SMS가 조건과 일치하면 자동 전달됩니다.\n4. 기록 탭에서 성공 여부를 확인합니다.")
+            Text(strings.getString(R.string.guide_steps_body))
         }
         item { HorizontalDivider() }
-        item { Text("지원 범위", fontWeight = FontWeight.Bold) }
+        item { Text(strings.getString(R.string.guide_scope_title), fontWeight = FontWeight.Bold) }
         item {
             Text(
-                "현재 버전은 SMS 수신 → SMS 또는 HTTPS 웹훅 전달을 지원합니다. MMS, 알림 접근, 이메일, 텔레그램, 백업은 다음 단계에서 추가할 수 있습니다.",
+                strings.getString(R.string.guide_scope_body),
                 color = Color.Gray
             )
         }

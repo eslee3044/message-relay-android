@@ -1,16 +1,20 @@
 package com.example.messagerelay
 
 import android.Manifest
+import android.content.Intent
 import android.content.res.Resources
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.app.NotificationManagerCompat
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Rule
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -20,6 +24,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.text.SimpleDateFormat
 import java.util.*
 
@@ -40,11 +47,29 @@ fun RelayApp(store: RelayStore) {
     var tab by remember { mutableIntStateOf(0) }
     var rules by remember { mutableStateOf(store.rules()) }
     var running by remember { mutableStateOf(store.isRunning()) }
+    var notificationAccess by remember {
+        mutableStateOf(
+            NotificationManagerCompat.getEnabledListenerPackages(context)
+                .contains(context.packageName)
+        )
+    }
     var editing by remember { mutableStateOf<RelayRule?>(null) }
     var showEditor by remember { mutableStateOf(false) }
+    val lifecycleOwner = LocalLifecycleOwner.current
     val permission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { }
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                notificationAccess =
+                    NotificationManagerCompat.getEnabledListenerPackages(context)
+                        .contains(context.packageName)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     MaterialTheme(
         colorScheme = lightColorScheme(
@@ -92,6 +117,12 @@ fun RelayApp(store: RelayStore) {
                         strings = strings,
                         rules = rules,
                         running = running,
+                        notificationAccess = notificationAccess,
+                        onOpenNotificationAccess = {
+                            context.startActivity(
+                                Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+                            )
+                        },
                         onRunning = { value ->
                             if (value) {
                                 permission.launch(
@@ -142,6 +173,8 @@ private fun RulesScreen(
     strings: Resources,
     rules: List<RelayRule>,
     running: Boolean,
+    notificationAccess: Boolean,
+    onOpenNotificationAccess: () -> Unit,
     onRunning: (Boolean) -> Unit,
     onEdit: (RelayRule) -> Unit,
     onToggle: (RelayRule) -> Unit,
@@ -184,6 +217,48 @@ private fun RulesScreen(
             }
         }
 
+        item {
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = if (notificationAccess) {
+                        Color(0xFFE8F5E9)
+                    } else {
+                        Color(0xFFFFF8E1)
+                    }
+                )
+            ) {
+                Row(
+                    Modifier.padding(16.dp).fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        if (notificationAccess) Icons.Default.NotificationsActive
+                        else Icons.Default.NotificationsOff,
+                        contentDescription = null,
+                        tint = if (notificationAccess) Color(0xFF2E7D32) else Color(0xFF8A6200)
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            if (notificationAccess) {
+                                strings.getString(R.string.notification_access_on)
+                            } else {
+                                strings.getString(R.string.notification_access_off)
+                            },
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            strings.getString(R.string.notification_access_desc),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    TextButton(onClick = onOpenNotificationAccess) {
+                        Text(strings.getString(R.string.notification_access_action))
+                    }
+                }
+            }
+        }
+
         if (rules.isEmpty()) {
             item {
                 Column(
@@ -191,7 +266,7 @@ private fun RulesScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center
                 ) {
-                    Icon(Icons.Default.Rule, null, Modifier.size(54.dp), tint = Color.Gray)
+                    Icon(Icons.AutoMirrored.Filled.Rule, null, Modifier.size(54.dp), tint = Color.Gray)
                     Spacer(Modifier.height(12.dp))
                     Text(strings.getString(R.string.empty_state_title), fontWeight = FontWeight.Bold)
                     Text(strings.getString(R.string.empty_state_desc), color = Color.Gray)
@@ -207,8 +282,17 @@ private fun RulesScreen(
                             Text(rule.name, fontWeight = FontWeight.Bold)
                             Text(
                                 strings.getString(
-                                    R.string.rule_target_format,
-                                    if (rule.targetType == TargetType.SMS) strings.getString(R.string.sms_label) else "웹훅",
+                                    R.string.rule_summary_format,
+                                    if (rule.sourceType == SourceType.SMS) {
+                                        strings.getString(R.string.source_sms)
+                                    } else {
+                                        strings.getString(R.string.source_notification)
+                                    },
+                                    if (rule.targetType == TargetType.SMS) {
+                                        strings.getString(R.string.target_sms)
+                                    } else {
+                                        strings.getString(R.string.target_webhook)
+                                    },
                                     mask(rule.target)
                                 ),
                                 color = Color.Gray
@@ -247,6 +331,7 @@ private fun RuleEditor(old: RelayRule?, close: () -> Unit, save: (RelayRule) -> 
     var name by remember { mutableStateOf(old?.name ?: "") }
     var sender by remember { mutableStateOf(old?.senderContains ?: "") }
     var body by remember { mutableStateOf(old?.bodyContains ?: "") }
+    var source by remember { mutableStateOf(old?.sourceType ?: SourceType.SMS) }
     var type by remember { mutableStateOf(old?.targetType ?: TargetType.SMS) }
     var target by remember { mutableStateOf(old?.target ?: "") }
 
@@ -258,12 +343,49 @@ private fun RuleEditor(old: RelayRule?, close: () -> Unit, save: (RelayRule) -> 
                 item {
                     OutlinedTextField(name, { name = it }, label = { Text(strings.getString(R.string.field_rule_name)) }, singleLine = true)
                     Spacer(Modifier.height(8.dp))
+                    Text(strings.getString(R.string.field_source), fontWeight = FontWeight.SemiBold)
                     Row {
-                        FilterChip(type == TargetType.SMS, { type = TargetType.SMS }, label = { Text(strings.getString(R.string.sms_label)) })
+                        FilterChip(
+                            source == SourceType.SMS,
+                            { source = SourceType.SMS },
+                            label = { Text(strings.getString(R.string.source_sms)) }
+                        )
                         Spacer(Modifier.width(8.dp))
-                        FilterChip(type == TargetType.WEBHOOK, { type = TargetType.WEBHOOK }, label = { Text("웹훅") })
+                        FilterChip(
+                            source == SourceType.NOTIFICATION,
+                            { source = SourceType.NOTIFICATION },
+                            label = { Text(strings.getString(R.string.source_notification)) }
+                        )
                     }
-                    OutlinedTextField(sender, { sender = it }, label = { Text(strings.getString(R.string.field_sender)) }, singleLine = true)
+                    Spacer(Modifier.height(8.dp))
+                    Text(strings.getString(R.string.field_target_type), fontWeight = FontWeight.SemiBold)
+                    Row {
+                        FilterChip(
+                            type == TargetType.SMS,
+                            { type = TargetType.SMS },
+                            label = { Text(strings.getString(R.string.target_sms)) }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        FilterChip(
+                            type == TargetType.WEBHOOK,
+                            { type = TargetType.WEBHOOK },
+                            label = { Text(strings.getString(R.string.target_webhook)) }
+                        )
+                    }
+                    OutlinedTextField(
+                        sender,
+                        { sender = it },
+                        label = {
+                            Text(
+                                if (source == SourceType.SMS) {
+                                    strings.getString(R.string.field_sender)
+                                } else {
+                                    strings.getString(R.string.field_notification_app)
+                                }
+                            )
+                        },
+                        singleLine = true
+                    )
                     OutlinedTextField(body, { body = it }, label = { Text(strings.getString(R.string.field_body)) }, singleLine = true)
                     OutlinedTextField(
                         target,
@@ -279,9 +401,14 @@ private fun RuleEditor(old: RelayRule?, close: () -> Unit, save: (RelayRule) -> 
                 onClick = {
                     save(
                         RelayRule(
-                            old?.id ?: UUID.randomUUID().toString(),
-                            name.trim(), sender.trim(), body.trim(), type, target.trim(),
-                            old?.enabled ?: true
+                            id = old?.id ?: UUID.randomUUID().toString(),
+                            name = name.trim(),
+                            sourceType = source,
+                            senderContains = sender.trim(),
+                            bodyContains = body.trim(),
+                            targetType = type,
+                            target = target.trim(),
+                            enabled = old?.enabled ?: true
                         )
                     )
                 },

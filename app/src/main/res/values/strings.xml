@@ -14,6 +14,7 @@
     <string name="rule_target_format">%1$s · %2$s</string>
     <string name="rule_summary_format">%1$s → %2$s · %3$s</string>
     <string name="rule_sender_label">Sender: %1$s</string>
+    <string name="rule_app_label">App: %1$s</string>
     <string name="rule_body_label">Body: %1$s</string>
     <string name="source_sms">SMS</string>
     <string name="source_notification">App notification</string>
@@ -32,7 +33,10 @@
     <string name="field_source">Detect from</string>
     <string name="field_target_type">Forward via</string>
     <string name="field_sender">Sender contains (optional)</string>
-    <string name="field_notification_app">App package or title contains (optional)</string>
+    <string name="field_notification_app">App to detect</string>
+    <string name="select_app_title">Select an app</string>
+    <string name="search_apps">Search apps</string>
+    <string name="all_apps">All apps</string>
     <string name="field_body">Body keyword (optional)</string>
     <string name="field_sms_target">Recipient phone number</string>
     <string name="field_webhook_target">HTTPS webhook URL</string>

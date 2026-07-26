@@ -14,6 +14,7 @@
     <string name="rule_target_format">%1$s · %2$s</string>
     <string name="rule_summary_format">%1$s → %2$s · %3$s</string>
     <string name="rule_sender_label">발신자: %1$s</string>
+    <string name="rule_app_label">앱: %1$s</string>
     <string name="rule_body_label">본문: %1$s</string>
     <string name="source_sms">문자</string>
     <string name="source_notification">앱 알림</string>
@@ -32,7 +33,10 @@
     <string name="field_source">감지 대상</string>
     <string name="field_target_type">전달 방식</string>
     <string name="field_sender">발신자 포함 (선택)</string>
-    <string name="field_notification_app">앱 패키지명 또는 제목 포함 (선택)</string>
+    <string name="field_notification_app">감지할 앱</string>
+    <string name="select_app_title">앱 선택</string>
+    <string name="search_apps">앱 검색</string>
+    <string name="all_apps">모든 앱</string>
     <string name="field_body">본문 키워드 (선택)</string>
     <string name="field_sms_target">받을 전화번호</string>
     <string name="field_webhook_target">HTTPS 웹훅 URL</string>

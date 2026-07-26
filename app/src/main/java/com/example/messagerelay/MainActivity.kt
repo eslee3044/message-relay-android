@@ -2,7 +2,9 @@ package com.example.messagerelay
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.res.Resources
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -10,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.NotificationManagerCompat
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -38,6 +41,31 @@ class MainActivity : ComponentActivity() {
 }
 
 private val Blue = Color(0xFF315CEA)
+
+private data class AppOption(val label: String, val packageName: String)
+
+private fun loadLaunchableApps(context: android.content.Context): List<AppOption> {
+    val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+    val packageManager = context.packageManager
+    val activities = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        packageManager.queryIntentActivities(
+            intent,
+            PackageManager.ResolveInfoFlags.of(0L)
+        )
+    } else {
+        @Suppress("DEPRECATION")
+        packageManager.queryIntentActivities(intent, 0)
+    }
+    return activities
+        .map {
+            AppOption(
+                label = it.loadLabel(packageManager).toString(),
+                packageName = it.activityInfo.packageName
+            )
+        }
+        .distinctBy { it.packageName }
+        .sortedBy { it.label.lowercase(Locale.getDefault()) }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -180,6 +208,10 @@ private fun RulesScreen(
     onToggle: (RelayRule) -> Unit,
     onDelete: (RelayRule) -> Unit
 ) {
+    val context = LocalContext.current
+    val appLabels = remember(context) {
+        loadLaunchableApps(context).associate { it.packageName to it.label }
+    }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
@@ -303,7 +335,16 @@ private fun RulesScreen(
                     if (rule.senderContains.isNotBlank() || rule.bodyContains.isNotBlank()) {
                         Text(
                             listOfNotNull(
-                                rule.senderContains.takeIf { it.isNotBlank() }?.let { strings.getString(R.string.rule_sender_label, it) },
+                                rule.senderContains.takeIf { it.isNotBlank() }?.let {
+                                    if (rule.sourceType == SourceType.NOTIFICATION) {
+                                        strings.getString(
+                                            R.string.rule_app_label,
+                                            appLabels[it] ?: it
+                                        )
+                                    } else {
+                                        strings.getString(R.string.rule_sender_label, it)
+                                    }
+                                },
                                 rule.bodyContains.takeIf { it.isNotBlank() }?.let { strings.getString(R.string.rule_body_label, it) }
                             ).joinToString("  •  "),
                             style = MaterialTheme.typography.bodySmall
@@ -334,6 +375,9 @@ private fun RuleEditor(old: RelayRule?, close: () -> Unit, save: (RelayRule) -> 
     var source by remember { mutableStateOf(old?.sourceType ?: SourceType.SMS) }
     var type by remember { mutableStateOf(old?.targetType ?: TargetType.SMS) }
     var target by remember { mutableStateOf(old?.target ?: "") }
+    var showAppPicker by remember { mutableStateOf(false) }
+    val installedApps = remember(context) { loadLaunchableApps(context) }
+    val selectedApp = installedApps.firstOrNull { it.packageName == sender }
 
     AlertDialog(
         onDismissRequest = close,
@@ -347,13 +391,19 @@ private fun RuleEditor(old: RelayRule?, close: () -> Unit, save: (RelayRule) -> 
                     Row {
                         FilterChip(
                             source == SourceType.SMS,
-                            { source = SourceType.SMS },
+                            {
+                                if (source != SourceType.SMS) sender = ""
+                                source = SourceType.SMS
+                            },
                             label = { Text(strings.getString(R.string.source_sms)) }
                         )
                         Spacer(Modifier.width(8.dp))
                         FilterChip(
                             source == SourceType.NOTIFICATION,
-                            { source = SourceType.NOTIFICATION },
+                            {
+                                if (source != SourceType.NOTIFICATION) sender = ""
+                                source = SourceType.NOTIFICATION
+                            },
                             label = { Text(strings.getString(R.string.source_notification)) }
                         )
                     }
@@ -372,20 +422,44 @@ private fun RuleEditor(old: RelayRule?, close: () -> Unit, save: (RelayRule) -> 
                             label = { Text(strings.getString(R.string.target_webhook)) }
                         )
                     }
-                    OutlinedTextField(
-                        sender,
-                        { sender = it },
-                        label = {
-                            Text(
-                                if (source == SourceType.SMS) {
-                                    strings.getString(R.string.field_sender)
-                                } else {
-                                    strings.getString(R.string.field_notification_app)
+                    if (source == SourceType.SMS) {
+                        OutlinedTextField(
+                            sender,
+                            { sender = it },
+                            label = { Text(strings.getString(R.string.field_sender)) },
+                            singleLine = true
+                        )
+                    } else {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            strings.getString(R.string.field_notification_app),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        OutlinedButton(
+                            onClick = { showAppPicker = true },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.Start
+                            ) {
+                                Text(
+                                    selectedApp?.label
+                                        ?: sender.takeIf { it.isNotBlank() }
+                                        ?: strings.getString(R.string.all_apps)
+                                )
+                                if (sender.isNotBlank()) {
+                                    Text(
+                                        sender,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
                                 }
-                            )
-                        },
-                        singleLine = true
-                    )
+                            }
+                            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+                        }
+                    }
                     OutlinedTextField(body, { body = it }, label = { Text(strings.getString(R.string.field_body)) }, singleLine = true)
                     OutlinedTextField(
                         target,
@@ -417,6 +491,86 @@ private fun RuleEditor(old: RelayRule?, close: () -> Unit, save: (RelayRule) -> 
             ) { Text(strings.getString(R.string.action_save)) }
         },
         dismissButton = { TextButton(onClick = close) { Text(strings.getString(R.string.action_cancel)) } }
+    )
+
+    if (showAppPicker) {
+        AppPickerDialog(
+            apps = installedApps,
+            selectedPackage = sender,
+            strings = strings,
+            onSelect = {
+                sender = it.packageName
+                showAppPicker = false
+            },
+            onDismiss = { showAppPicker = false }
+        )
+    }
+}
+
+@Composable
+private fun AppPickerDialog(
+    apps: List<AppOption>,
+    selectedPackage: String,
+    strings: Resources,
+    onSelect: (AppOption) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    val allApps = remember(strings) {
+        AppOption(strings.getString(R.string.all_apps), "")
+    }
+    val filteredApps = remember(apps, query, allApps) {
+        val candidates = listOf(allApps) + apps
+        if (query.isBlank()) {
+            candidates
+        } else {
+            candidates.filter {
+                it.label.contains(query, ignoreCase = true) ||
+                    it.packageName.contains(query, ignoreCase = true)
+            }
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(strings.getString(R.string.select_app_title)) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text(strings.getString(R.string.search_apps)) },
+                    leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                LazyColumn(Modifier.heightIn(max = 420.dp)) {
+                    items(filteredApps, key = { it.packageName }) { app ->
+                        ListItem(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onSelect(app) },
+                            headlineContent = { Text(app.label) },
+                            supportingContent = app.packageName.takeIf { it.isNotBlank() }?.let {
+                                { Text(it, style = MaterialTheme.typography.bodySmall) }
+                            },
+                            leadingContent = {
+                                RadioButton(
+                                    selected = selectedPackage == app.packageName,
+                                    onClick = { onSelect(app) }
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(strings.getString(R.string.action_cancel))
+            }
+        }
     )
 }
 

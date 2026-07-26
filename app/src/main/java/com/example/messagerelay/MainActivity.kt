@@ -4,6 +4,8 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Resources
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -12,6 +14,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.app.NotificationManagerCompat
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,6 +27,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -65,6 +70,45 @@ private fun loadLaunchableApps(context: android.content.Context): List<AppOption
         }
         .distinctBy { it.packageName }
         .sortedBy { it.label.lowercase(Locale.getDefault()) }
+}
+
+private fun loadAppIcon(
+    context: android.content.Context,
+    packageName: String,
+    sizePx: Int = 96
+): ImageBitmap? = runCatching {
+    val drawable = context.packageManager.getApplicationIcon(packageName).mutate()
+    val bitmap = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    drawable.setBounds(0, 0, sizePx, sizePx)
+    drawable.draw(canvas)
+    bitmap.asImageBitmap()
+}.getOrNull()
+
+@Composable
+private fun AppIcon(
+    packageName: String,
+    label: String,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val icon = remember(packageName) {
+        packageName.takeIf { it.isNotBlank() }?.let { loadAppIcon(context, it) }
+    }
+    if (icon != null) {
+        Image(
+            bitmap = icon,
+            contentDescription = label,
+            modifier = modifier
+        )
+    } else {
+        Icon(
+            imageVector = if (packageName.isBlank()) Icons.Default.Apps else Icons.Default.Android,
+            contentDescription = label,
+            modifier = modifier,
+            tint = Blue
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -440,6 +484,13 @@ private fun RuleEditor(old: RelayRule?, close: () -> Unit, save: (RelayRule) -> 
                             onClick = { showAppPicker = true },
                             modifier = Modifier.fillMaxWidth()
                         ) {
+                            AppIcon(
+                                packageName = sender,
+                                label = selectedApp?.label
+                                    ?: strings.getString(R.string.all_apps),
+                                modifier = Modifier.size(36.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
                             Column(
                                 modifier = Modifier.weight(1f),
                                 horizontalAlignment = Alignment.Start
@@ -556,6 +607,13 @@ private fun AppPickerDialog(
                                 { Text(it, style = MaterialTheme.typography.bodySmall) }
                             },
                             leadingContent = {
+                                AppIcon(
+                                    packageName = app.packageName,
+                                    label = app.label,
+                                    modifier = Modifier.size(40.dp)
+                                )
+                            },
+                            trailingContent = {
                                 RadioButton(
                                     selected = selectedPackage == app.packageName,
                                     onClick = { onSelect(app) }

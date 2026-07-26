@@ -383,7 +383,8 @@ private fun RulesScreen(
                                     if (rule.sourceType == SourceType.NOTIFICATION) {
                                         strings.getString(
                                             R.string.rule_app_label,
-                                            appLabels[it] ?: it
+                                            appLabels[it]
+                                                ?: strings.getString(R.string.unknown_app)
                                         )
                                     } else {
                                         strings.getString(R.string.rule_sender_label, it)
@@ -497,16 +498,11 @@ private fun RuleEditor(old: RelayRule?, close: () -> Unit, save: (RelayRule) -> 
                             ) {
                                 Text(
                                     selectedApp?.label
-                                        ?: sender.takeIf { it.isNotBlank() }
+                                        ?: sender.takeIf { it.isNotBlank() }?.let {
+                                            strings.getString(R.string.unknown_app)
+                                        }
                                         ?: strings.getString(R.string.all_apps)
                                 )
-                                if (sender.isNotBlank()) {
-                                    Text(
-                                        sender,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
                             }
                             Icon(Icons.Default.ArrowDropDown, contentDescription = null)
                         }
@@ -603,9 +599,6 @@ private fun AppPickerDialog(
                                 .fillMaxWidth()
                                 .clickable { onSelect(app) },
                             headlineContent = { Text(app.label) },
-                            supportingContent = app.packageName.takeIf { it.isNotBlank() }?.let {
-                                { Text(it, style = MaterialTheme.typography.bodySmall) }
-                            },
                             leadingContent = {
                                 AppIcon(
                                     packageName = app.packageName,

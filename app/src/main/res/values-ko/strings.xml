@@ -37,6 +37,7 @@
     <string name="select_app_title">앱 선택</string>
     <string name="search_apps">앱 검색</string>
     <string name="all_apps">모든 앱</string>
+    <string name="unknown_app">알 수 없는 앱</string>
     <string name="field_body">본문 키워드 (선택)</string>
     <string name="field_sms_target">받을 전화번호</string>
     <string name="field_webhook_target">HTTPS 웹훅 URL</string>

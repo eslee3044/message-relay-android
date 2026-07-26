@@ -37,6 +37,7 @@
     <string name="select_app_title">Select an app</string>
     <string name="search_apps">Search apps</string>
     <string name="all_apps">All apps</string>
+    <string name="unknown_app">Unknown app</string>
     <string name="field_body">Body keyword (optional)</string>
     <string name="field_sms_target">Recipient phone number</string>
     <string name="field_webhook_target">HTTPS webhook URL</string>

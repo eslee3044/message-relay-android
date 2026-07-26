@@ -30,14 +30,17 @@ class NotificationRelayService : NotificationListenerService() {
         }
         if (title.isBlank() && text.isBlank()) return
 
-        val sender = listOf(sbn.packageName, title)
+        val sender = appLabel(sbn.packageName)
+        val relayBody = listOf(title, text)
             .filter { it.isNotBlank() }
-            .joinToString(" · ")
-        val searchableSender = "$sender ${sbn.packageName}"
+            .distinct()
+            .joinToString("\n")
+        // Package names remain available only for internal rule matching.
+        val searchableSender = "${sbn.packageName} $sender $title"
 
         serviceScope.launch {
             store.rules()
-                .filter { it.matches(SourceType.NOTIFICATION, searchableSender, text) }
+                .filter { it.matches(SourceType.NOTIFICATION, searchableSender, relayBody) }
                 .forEach {
                     RelayDispatcher.forward(
                         applicationContext,
@@ -45,10 +48,18 @@ class NotificationRelayService : NotificationListenerService() {
                         it,
                         SourceType.NOTIFICATION,
                         sender,
-                        text
+                        relayBody
                     )
                 }
         }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun appLabel(packageName: String): String = runCatching {
+        val applicationInfo = packageManager.getApplicationInfo(packageName, 0)
+        packageManager.getApplicationLabel(applicationInfo).toString()
+    }.getOrElse {
+        getString(R.string.unknown_app)
     }
 
     override fun onDestroy() {

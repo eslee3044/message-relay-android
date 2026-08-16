@@ -14,6 +14,7 @@
     <string name="rule_target_format">%1$s · %2$s</string>
     <string name="rule_summary_format">%1$s → %2$s · %3$s</string>
     <string name="rule_sender_label">Sender: %1$s</string>
+    <string name="rule_phone_label">Sender phone number: %1$s</string>
     <string name="rule_app_label">App: %1$s</string>
     <string name="rule_body_label">Body: %1$s</string>
     <string name="source_sms">SMS</string>
@@ -33,6 +34,11 @@
     <string name="field_source">Detect from</string>
     <string name="field_target_type">Forward via</string>
     <string name="field_sender">Sender contains (optional)</string>
+    <string name="field_sms_sender_filter">SMS sender</string>
+    <string name="sms_sender_all">All senders</string>
+    <string name="sms_sender_specific">Specific phone number</string>
+    <string name="field_sms_sender_number">Sender phone number</string>
+    <string name="field_sms_sender_number_hint">Example: 010-1234-5678 or +82 10-1234-5678</string>
     <string name="field_notification_app">App to detect</string>
     <string name="select_app_title">Select an app</string>
     <string name="search_apps">Search apps</string>

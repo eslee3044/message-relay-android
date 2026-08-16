@@ -387,7 +387,14 @@ private fun RulesScreen(
                                                 ?: strings.getString(R.string.unknown_app)
                                         )
                                     } else {
-                                        strings.getString(R.string.rule_sender_label, it)
+                                        strings.getString(
+                                            if (rule.exactSmsSender) {
+                                                R.string.rule_phone_label
+                                            } else {
+                                                R.string.rule_sender_label
+                                            },
+                                            it
+                                        )
                                     }
                                 },
                                 rule.bodyContains.takeIf { it.isNotBlank() }?.let { strings.getString(R.string.rule_body_label, it) }
@@ -416,6 +423,9 @@ private fun RuleEditor(old: RelayRule?, close: () -> Unit, save: (RelayRule) -> 
     val strings = remember(context) { context.resources }
     var name by remember { mutableStateOf(old?.name ?: "") }
     var sender by remember { mutableStateOf(old?.senderContains ?: "") }
+    var specificSmsSender by remember {
+        mutableStateOf(old?.sourceType == SourceType.SMS && old.senderContains.isNotBlank())
+    }
     var body by remember { mutableStateOf(old?.bodyContains ?: "") }
     var source by remember { mutableStateOf(old?.sourceType ?: SourceType.SMS) }
     var type by remember { mutableStateOf(old?.targetType ?: TargetType.SMS) }
@@ -437,7 +447,10 @@ private fun RuleEditor(old: RelayRule?, close: () -> Unit, save: (RelayRule) -> 
                         FilterChip(
                             source == SourceType.SMS,
                             {
-                                if (source != SourceType.SMS) sender = ""
+                                if (source != SourceType.SMS) {
+                                    sender = ""
+                                    specificSmsSender = false
+                                }
                                 source = SourceType.SMS
                             },
                             label = { Text(strings.getString(R.string.source_sms)) }
@@ -447,6 +460,7 @@ private fun RuleEditor(old: RelayRule?, close: () -> Unit, save: (RelayRule) -> 
                             source == SourceType.NOTIFICATION,
                             {
                                 if (source != SourceType.NOTIFICATION) sender = ""
+                                specificSmsSender = false
                                 source = SourceType.NOTIFICATION
                             },
                             label = { Text(strings.getString(R.string.source_notification)) }
@@ -468,12 +482,38 @@ private fun RuleEditor(old: RelayRule?, close: () -> Unit, save: (RelayRule) -> 
                         )
                     }
                     if (source == SourceType.SMS) {
-                        OutlinedTextField(
-                            sender,
-                            { sender = it },
-                            label = { Text(strings.getString(R.string.field_sender)) },
-                            singleLine = true
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            strings.getString(R.string.field_sms_sender_filter),
+                            fontWeight = FontWeight.SemiBold
                         )
+                        Row {
+                            FilterChip(
+                                selected = !specificSmsSender,
+                                onClick = {
+                                    specificSmsSender = false
+                                    sender = ""
+                                },
+                                label = { Text(strings.getString(R.string.sms_sender_all)) }
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            FilterChip(
+                                selected = specificSmsSender,
+                                onClick = { specificSmsSender = true },
+                                label = { Text(strings.getString(R.string.sms_sender_specific)) }
+                            )
+                        }
+                        if (specificSmsSender) {
+                            OutlinedTextField(
+                                sender,
+                                { sender = it },
+                                label = { Text(strings.getString(R.string.field_sms_sender_number)) },
+                                supportingText = {
+                                    Text(strings.getString(R.string.field_sms_sender_number_hint))
+                                },
+                                singleLine = true
+                            )
+                        }
                     } else {
                         Spacer(Modifier.height(8.dp))
                         Text(
@@ -525,7 +565,10 @@ private fun RuleEditor(old: RelayRule?, close: () -> Unit, save: (RelayRule) -> 
                             id = old?.id ?: UUID.randomUUID().toString(),
                             name = name.trim(),
                             sourceType = source,
-                            senderContains = sender.trim(),
+                            senderContains = if (
+                                source == SourceType.SMS && !specificSmsSender
+                            ) "" else sender.trim(),
+                            exactSmsSender = source == SourceType.SMS && specificSmsSender,
                             bodyContains = body.trim(),
                             targetType = type,
                             target = target.trim(),
@@ -534,6 +577,7 @@ private fun RuleEditor(old: RelayRule?, close: () -> Unit, save: (RelayRule) -> 
                     )
                 },
                 enabled = name.isNotBlank() && target.isNotBlank() &&
+                    (source != SourceType.SMS || !specificSmsSender || sender.isNotBlank()) &&
                     (type != TargetType.WEBHOOK || target.startsWith("https://"))
             ) { Text(strings.getString(R.string.action_save)) }
         },

@@ -11,6 +11,7 @@ data class RelayRule(
     val name: String,
     val sourceType: SourceType = SourceType.SMS,
     val senderContains: String = "",
+    val exactSmsSender: Boolean = false,
     val bodyContains: String = "",
     val targetType: TargetType,
     val target: String,
@@ -18,12 +19,28 @@ data class RelayRule(
 ) {
     fun matches(source: SourceType, sender: String, body: String) =
         enabled && sourceType == source &&
-        (senderContains.isBlank() || sender.contains(senderContains, true)) &&
+        senderMatches(source, sender) &&
         (bodyContains.isBlank() || body.contains(bodyContains, true))
+
+    private fun senderMatches(source: SourceType, sender: String): Boolean {
+        if (senderContains.isBlank()) return true
+        if (source != SourceType.SMS || !exactSmsSender) {
+            return sender.contains(senderContains, ignoreCase = true)
+        }
+
+        val expected = normalizePhoneNumber(senderContains)
+        val actual = normalizePhoneNumber(sender)
+        return if (expected.isNotBlank() && actual.isNotBlank()) {
+            expected == actual
+        } else {
+            sender.equals(senderContains, ignoreCase = true)
+        }
+    }
 
     fun json() = JSONObject().apply {
         put("id", id); put("name", name); put("source", sourceType.name)
-        put("sender", senderContains); put("body", bodyContains)
+        put("sender", senderContains); put("exactSmsSender", exactSmsSender)
+        put("body", bodyContains)
         put("type", targetType.name); put("target", target); put("enabled", enabled)
     }
     companion object {
@@ -34,11 +51,21 @@ data class RelayRule(
                 SourceType.valueOf(o.optString("source", SourceType.SMS.name))
             }.getOrDefault(SourceType.SMS),
             senderContains = o.optString("sender"),
+            exactSmsSender = o.optBoolean("exactSmsSender", false),
             bodyContains = o.optString("body"),
             targetType = TargetType.valueOf(o.getString("type")),
             target = o.getString("target"),
             enabled = o.optBoolean("enabled", true)
         )
+    }
+}
+
+private fun normalizePhoneNumber(value: String): String {
+    val digits = value.filter(Char::isDigit)
+    return when {
+        digits.startsWith("0082") -> "0${digits.drop(4)}"
+        digits.startsWith("82") -> "0${digits.drop(2)}"
+        else -> digits
     }
 }
 

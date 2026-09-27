@@ -49,6 +49,22 @@ private val Blue = Color(0xFF315CEA)
 
 private data class AppOption(val label: String, val packageName: String)
 
+private fun requiredRuntimePermissions(rules: List<RelayRule>): Array<String> {
+    val permissions = linkedSetOf<String>()
+    rules.filter { it.enabled }.forEach { rule ->
+        if (rule.sourceType == SourceType.SMS) {
+            permissions += Manifest.permission.RECEIVE_SMS
+        }
+        if (rule.targetType == TargetType.SMS) {
+            permissions += Manifest.permission.SEND_SMS
+        }
+    }
+    return permissions.toTypedArray()
+}
+
+private fun requiresNotificationAccess(rules: List<RelayRule>): Boolean =
+    rules.any { it.enabled && it.sourceType == SourceType.NOTIFICATION }
+
 private fun loadLaunchableApps(context: android.content.Context): List<AppOption> {
     val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
     val packageManager = context.packageManager
@@ -119,6 +135,7 @@ fun RelayApp(store: RelayStore) {
     var tab by remember { mutableIntStateOf(0) }
     var rules by remember { mutableStateOf(store.rules()) }
     var running by remember { mutableStateOf(store.isRunning()) }
+    var pendingStart by remember { mutableStateOf(false) }
     var notificationAccess by remember {
         mutableStateOf(
             NotificationManagerCompat.getEnabledListenerPackages(context)
@@ -130,13 +147,31 @@ fun RelayApp(store: RelayStore) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val permission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { }
+    ) { result ->
+        val smsPermissionsGranted = result.values.all { it }
+        if (!smsPermissionsGranted) {
+            running = false
+            store.setRunning(false)
+        } else if (requiresNotificationAccess(rules) && !notificationAccess) {
+            pendingStart = true
+            context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        } else {
+            pendingStart = false
+            running = true
+            store.setRunning(true)
+        }
+    }
     DisposableEffect(lifecycleOwner, context) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 notificationAccess =
                     NotificationManagerCompat.getEnabledListenerPackages(context)
                         .contains(context.packageName)
+                if (pendingStart && notificationAccess) {
+                    pendingStart = false
+                    running = true
+                    store.setRunning(true)
+                }
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -196,17 +231,28 @@ fun RelayApp(store: RelayStore) {
                             )
                         },
                         onRunning = { value ->
-                            if (value) {
-                                permission.launch(
-                                    arrayOf(
-                                        Manifest.permission.RECEIVE_SMS,
-                                        Manifest.permission.READ_SMS,
-                                        Manifest.permission.SEND_SMS
-                                    )
-                                )
+                            if (!value) {
+                                running = false
+                                store.setRunning(false)
+                            } else {
+                                val requiredPermissions = requiredRuntimePermissions(rules)
+                                val missingPermissions = requiredPermissions.filter {
+                                    androidx.core.content.ContextCompat.checkSelfPermission(
+                                        context,
+                                        it
+                                    ) != PackageManager.PERMISSION_GRANTED
+                                }
+                                if (missingPermissions.isNotEmpty()) {
+                                    permission.launch(missingPermissions.toTypedArray())
+                                } else if (requiresNotificationAccess(rules) && !notificationAccess) {
+                                    pendingStart = true
+                                    context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                                } else {
+                                    pendingStart = false
+                                    running = true
+                                    store.setRunning(true)
+                                }
                             }
-                            running = value
-                            store.setRunning(value)
                         },
                         onEdit = { editing = it; showEditor = true },
                         onToggle = { rule ->

@@ -8,12 +8,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.util.concurrent.ConcurrentHashMap
 
 class NotificationRelayService : NotificationListenerService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val lastNotificationContent = ConcurrentHashMap<String, String>()
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         if (sbn.packageName == packageName || sbn.isOngoing) return
+        if ((sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY) != 0) return
 
         val store = RelayStore(applicationContext)
         if (!store.isRunning()) return
@@ -35,6 +38,8 @@ class NotificationRelayService : NotificationListenerService() {
             .filter { it.isNotBlank() }
             .distinct()
             .joinToString("\n")
+        val fingerprint = "$title\u0000$text"
+        if (lastNotificationContent.put(sbn.key, fingerprint) == fingerprint) return
         // Package names remain available only for internal rule matching.
         val searchableSender = "${sbn.packageName} $sender $title"
 
@@ -54,6 +59,10 @@ class NotificationRelayService : NotificationListenerService() {
         }
     }
 
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        lastNotificationContent.remove(sbn.key)
+    }
+
     @Suppress("DEPRECATION")
     private fun appLabel(packageName: String): String = runCatching {
         val applicationInfo = packageManager.getApplicationInfo(packageName, 0)
@@ -63,6 +72,7 @@ class NotificationRelayService : NotificationListenerService() {
     }
 
     override fun onDestroy() {
+        lastNotificationContent.clear()
         serviceScope.cancel()
         super.onDestroy()
     }

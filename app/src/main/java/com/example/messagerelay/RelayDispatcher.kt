@@ -7,9 +7,13 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
+import java.net.URI
+import java.util.concurrent.TimeUnit
 
 object RelayDispatcher {
-    private val httpClient = OkHttpClient()
+    private val httpClient = OkHttpClient.Builder()
+        .callTimeout(8, TimeUnit.SECONDS)
+        .build()
 
     fun forward(
         context: Context,
@@ -22,7 +26,9 @@ object RelayDispatcher {
         val result = runCatching {
             when (rule.targetType) {
                 TargetType.SMS -> {
+                    require(rule.target.filter(Char::isDigit).length >= 7) { "Invalid recipient phone number" }
                     val manager = context.getSystemService(SmsManager::class.java)
+                        ?: error("SMS service is unavailable")
                     val text = "[$sender]\n$body"
                     manager.sendMultipartTextMessage(
                         rule.target,
@@ -33,6 +39,10 @@ object RelayDispatcher {
                     )
                 }
                 TargetType.WEBHOOK -> {
+                    val uri = URI(rule.target.trim())
+                    require(uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank()) {
+                        "Webhook must be a valid HTTPS URL"
+                    }
                     val payload = JSONObject()
                         .put("source", source.name.lowercase())
                         .put("sender", sender)
@@ -49,13 +59,20 @@ object RelayDispatcher {
                 }
             }
         }
+        val failure = result.exceptionOrNull()
         store.addLog(
             RelayLog(
                 time = System.currentTimeMillis(),
                 ruleName = rule.name,
                 sender = sender,
-                success = result.isSuccess,
-                detail = result.exceptionOrNull()?.message ?: "전달 완료"
+                success = failure == null,
+                detail = if (failure != null) {
+                    failure.message?.takeIf { it.isNotBlank() } ?: "전달 실패"
+                } else if (rule.targetType == TargetType.SMS) {
+                    "SMS 전송 요청 접수"
+                } else {
+                    "웹훅 전달 완료"
+                }
             )
         )
     }

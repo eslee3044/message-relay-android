@@ -1,6 +1,7 @@
 package com.example.messagerelay
 
 import android.Manifest
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.res.Resources
@@ -31,21 +32,29 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import java.text.SimpleDateFormat
 import java.util.*
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        setContent { RelayApp(RelayStore(this)) }
+        val store = RelayStore(applicationContext)
+        setContent { RelayApp(store) }
     }
 }
 
 private val Blue = Color(0xFF315CEA)
+private val Teal = Color(0xFF0B7168)
+private val Ink = Color(0xFF142A35)
+private val Canvas = Color(0xFFF3F7F6)
+private val Muted = Color(0xFF64757D)
 
 private data class AppOption(val label: String, val packageName: String)
 
@@ -61,6 +70,12 @@ private fun requiredRuntimePermissions(rules: List<RelayRule>): Array<String> {
     }
     return permissions.toTypedArray()
 }
+
+private fun missingRuntimePermissions(context: Context, rules: List<RelayRule>) =
+    requiredRuntimePermissions(rules).filter {
+        androidx.core.content.ContextCompat.checkSelfPermission(context, it) !=
+            PackageManager.PERMISSION_GRANTED
+    }
 
 private fun requiresNotificationAccess(rules: List<RelayRule>): Boolean =
     rules.any { it.enabled && it.sourceType == SourceType.NOTIFICATION }
@@ -144,33 +159,55 @@ fun RelayApp(store: RelayStore) {
     }
     var editing by remember { mutableStateOf<RelayRule?>(null) }
     var showEditor by remember { mutableStateOf(false) }
+    var ruleToDelete by remember { mutableStateOf<RelayRule?>(null) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
     val lifecycleOwner = LocalLifecycleOwner.current
     val permission = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) { result ->
-        val smsPermissionsGranted = result.values.all { it }
-        if (!smsPermissionsGranted) {
+    ) { _ ->
+        val permissionsGranted = missingRuntimePermissions(context, rules).isEmpty()
+        if (!permissionsGranted) {
             running = false
             store.setRunning(false)
+            scope.launch { snackbarHostState.showSnackbar(strings.getString(R.string.permission_required_message)) }
         } else if (requiresNotificationAccess(rules) && !notificationAccess) {
             pendingStart = true
             context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        } else if (rules.none { it.enabled }) {
+            running = false
+            store.setRunning(false)
         } else {
             pendingStart = false
             running = true
             store.setRunning(true)
         }
     }
-    DisposableEffect(lifecycleOwner, context) {
+    DisposableEffect(lifecycleOwner, context, rules) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                notificationAccess =
+                val hasNotificationAccess =
                     NotificationManagerCompat.getEnabledListenerPackages(context)
                         .contains(context.packageName)
-                if (pendingStart && notificationAccess) {
+                notificationAccess = hasNotificationAccess
+                val hasRules = rules.any { it.enabled }
+                val hasPermissions = missingRuntimePermissions(context, rules).isEmpty()
+                if (pendingStart) {
                     pendingStart = false
-                    running = true
-                    store.setRunning(true)
+                    val canStart = hasRules && hasPermissions &&
+                        (!requiresNotificationAccess(rules) || hasNotificationAccess)
+                    running = canStart
+                    store.setRunning(canStart)
+                    if (!canStart) {
+                        scope.launch {
+                            snackbarHostState.showSnackbar(strings.getString(R.string.activation_incomplete_message))
+                        }
+                    }
+                } else {
+                    val shouldRun = store.isRunning() && hasRules && hasPermissions &&
+                        (!requiresNotificationAccess(rules) || hasNotificationAccess)
+                    running = shouldRun
+                    if (!shouldRun && store.isRunning()) store.setRunning(false)
                 }
             }
         }
@@ -178,17 +215,49 @@ fun RelayApp(store: RelayStore) {
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
     }
 
+    fun persistRules(updated: List<RelayRule>) {
+        rules = updated
+        store.saveRules(updated)
+        if (running) {
+            val ready = updated.any { it.enabled } &&
+                missingRuntimePermissions(context, updated).isEmpty() &&
+                (!requiresNotificationAccess(updated) || notificationAccess)
+            if (!ready) {
+                running = false
+                store.setRunning(false)
+                scope.launch {
+                    snackbarHostState.showSnackbar(strings.getString(R.string.configuration_paused_message))
+                }
+            }
+        }
+    }
+
     MaterialTheme(
         colorScheme = lightColorScheme(
-            primary = Blue,
-            background = Color(0xFFF7F8FC),
-            surface = Color.White
+            primary = Teal,
+            onPrimary = Color.White,
+            secondary = Blue,
+            background = Canvas,
+            surface = Color.White,
+            surfaceVariant = Color(0xFFE8EFED),
+            onSurface = Ink,
+            onSurfaceVariant = Muted,
+            error = Color(0xFFB3261E)
         )
     ) {
         Scaffold(
+            containerColor = Canvas,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 CenterAlignedTopAppBar(
-                    title = { Text(strings.getString(R.string.top_bar_title), fontWeight = FontWeight.Bold) }
+                    colors = TopAppBarDefaults.centerAlignedTopAppBarColors(containerColor = Canvas),
+                    title = {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.SwapHoriz, null, tint = Teal)
+                            Spacer(Modifier.width(8.dp))
+                            Text(strings.getString(R.string.top_bar_title), fontWeight = FontWeight.Bold)
+                        }
+                    }
                 )
             },
             bottomBar = {
@@ -212,7 +281,7 @@ fun RelayApp(store: RelayStore) {
                 if (tab == 0) {
                     FloatingActionButton(
                         onClick = { editing = null; showEditor = true },
-                        containerColor = Blue,
+                        containerColor = Teal,
                         contentColor = Color.White
                     ) { Icon(Icons.Default.Add, contentDescription = strings.getString(R.string.fab_add_rule)) }
                 }
@@ -232,16 +301,15 @@ fun RelayApp(store: RelayStore) {
                         },
                         onRunning = { value ->
                             if (!value) {
+                                pendingStart = false
                                 running = false
                                 store.setRunning(false)
-                            } else {
-                                val requiredPermissions = requiredRuntimePermissions(rules)
-                                val missingPermissions = requiredPermissions.filter {
-                                    androidx.core.content.ContextCompat.checkSelfPermission(
-                                        context,
-                                        it
-                                    ) != PackageManager.PERMISSION_GRANTED
+                            } else if (rules.none { it.enabled }) {
+                                scope.launch {
+                                    snackbarHostState.showSnackbar(strings.getString(R.string.add_rule_before_start_message))
                                 }
+                            } else {
+                                val missingPermissions = missingRuntimePermissions(context, rules)
                                 if (missingPermissions.isNotEmpty()) {
                                     permission.launch(missingPermissions.toTypedArray())
                                 } else if (requiresNotificationAccess(rules) && !notificationAccess) {
@@ -256,15 +324,11 @@ fun RelayApp(store: RelayStore) {
                         },
                         onEdit = { editing = it; showEditor = true },
                         onToggle = { rule ->
-                            rules = rules.map {
+                            persistRules(rules.map {
                                 if (it.id == rule.id) it.copy(enabled = !it.enabled) else it
-                            }
-                            store.saveRules(rules)
+                            })
                         },
-                        onDelete = { rule ->
-                            rules = rules.filterNot { it.id == rule.id }
-                            store.saveRules(rules)
-                        }
+                        onDelete = { ruleToDelete = it }
                     )
                     1 -> LogsScreen(store, strings)
                     else -> GuideScreen(strings)
@@ -274,14 +338,33 @@ fun RelayApp(store: RelayStore) {
 
         if (showEditor) {
             RuleEditor(editing, close = { showEditor = false }) { rule ->
-                rules = if (editing == null) {
+                val updated = if (editing == null) {
                     rules + rule
                 } else {
                     rules.map { if (it.id == rule.id) rule else it }
                 }
-                store.saveRules(rules)
+                persistRules(updated)
                 showEditor = false
             }
+        }
+
+        ruleToDelete?.let { rule ->
+            AlertDialog(
+                onDismissRequest = { ruleToDelete = null },
+                title = { Text(strings.getString(R.string.delete_rule_title)) },
+                text = { Text(strings.getString(R.string.delete_rule_message, rule.name)) },
+                confirmButton = {
+                    TextButton(onClick = {
+                        persistRules(rules.filterNot { it.id == rule.id })
+                        ruleToDelete = null
+                    }) { Text(strings.getString(R.string.action_delete), color = MaterialTheme.colorScheme.error) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { ruleToDelete = null }) {
+                        Text(strings.getString(R.string.action_cancel))
+                    }
+                }
+            )
         }
     }
 }
@@ -304,43 +387,62 @@ private fun RulesScreen(
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        contentPadding = PaddingValues(start = 18.dp, top = 12.dp, end = 18.dp, bottom = 24.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
             Card(
+                shape = MaterialTheme.shapes.extraLarge,
                 colors = CardDefaults.cardColors(
-                    containerColor = if (running) Color(0xFFE9EFFF) else Color(0xFFFFF2E8)
-                )
+                    containerColor = if (running) Color(0xFFE4F3EF) else Color(0xFFFFF3E8)
+                ),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
             ) {
                 Row(
-                    Modifier.padding(20.dp).fillMaxWidth(),
+                    Modifier.padding(horizontal = 18.dp, vertical = 20.dp).fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(
-                        if (running) Icons.Default.CheckCircle else Icons.Default.PauseCircle,
-                        contentDescription = null,
-                        tint = if (running) Blue else Color(0xFFE87524)
-                    )
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = if (running) Color(0xFFCBE8E0) else Color(0xFFFFE3C9),
+                        modifier = Modifier.size(48.dp)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                if (running) Icons.Default.CheckCircle else Icons.Default.PauseCircle,
+                                contentDescription = null,
+                                tint = if (running) Teal else Color(0xFFB85C20),
+                                modifier = Modifier.size(26.dp)
+                            )
+                        }
+                    }
                     Spacer(Modifier.width(14.dp))
                     Column(Modifier.weight(1f)) {
                         Text(
                             if (running) strings.getString(R.string.status_running) else strings.getString(R.string.status_stopped),
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.titleMedium,
+                            color = Ink
                         )
                         Text(
                             if (running) strings.getString(R.string.status_running_desc)
                             else strings.getString(R.string.status_stopped_desc),
-                            style = MaterialTheme.typography.bodySmall
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Muted
                         )
                     }
-                    Switch(checked = running, onCheckedChange = onRunning)
+                    Switch(
+                        checked = running,
+                        onCheckedChange = onRunning,
+                        enabled = rules.any { it.enabled } || running
+                    )
                 }
             }
         }
 
-        item {
+        if (rules.any { it.sourceType == SourceType.NOTIFICATION }) item {
             Card(
+                shape = MaterialTheme.shapes.large,
                 colors = CardDefaults.cardColors(
                     containerColor = if (notificationAccess) {
                         Color(0xFFE8F5E9)
@@ -350,7 +452,7 @@ private fun RulesScreen(
                 )
             ) {
                 Row(
-                    Modifier.padding(16.dp).fillMaxWidth(),
+                    Modifier.padding(horizontal = 16.dp, vertical = 14.dp).fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Icon(
@@ -381,23 +483,64 @@ private fun RulesScreen(
             }
         }
 
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    strings.getString(R.string.rules_section_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Ink,
+                    modifier = Modifier.weight(1f)
+                )
+                Text(
+                    strings.getString(R.string.rules_count_format, rules.count { it.enabled }, rules.size),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = Teal
+                )
+            }
+        }
+
         if (rules.isEmpty()) {
             item {
-                Column(
-                    Modifier.fillParentMaxSize(.65f),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                Card(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    colors = CardDefaults.cardColors(containerColor = Color.White)
                 ) {
-                    Icon(Icons.AutoMirrored.Filled.Rule, null, Modifier.size(54.dp), tint = Color.Gray)
-                    Spacer(Modifier.height(12.dp))
-                    Text(strings.getString(R.string.empty_state_title), fontWeight = FontWeight.Bold)
-                    Text(strings.getString(R.string.empty_state_desc), color = Color.Gray)
+                    Column(
+                        Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 34.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Surface(
+                            shape = MaterialTheme.shapes.extraLarge,
+                            color = Color(0xFFE8F2F0),
+                            modifier = Modifier.size(64.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(Icons.AutoMirrored.Filled.Rule, null, Modifier.size(32.dp), tint = Teal)
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Text(strings.getString(R.string.empty_state_title), fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            strings.getString(R.string.empty_state_desc),
+                            color = Muted,
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
                 }
             }
         }
 
         items(rules, key = { it.id }) { rule ->
-            Card {
+            Card(
+                shape = MaterialTheme.shapes.extraLarge,
+                colors = CardDefaults.cardColors(containerColor = Color.White),
+                elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            ) {
                 Column(Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
@@ -415,9 +558,9 @@ private fun RulesScreen(
                                     } else {
                                         strings.getString(R.string.target_webhook)
                                     },
-                                    mask(rule.target)
+                                    maskTarget(rule.target, rule.targetType)
                                 ),
-                                color = Color.Gray
+                                color = Muted
                             )
                         }
                         Switch(rule.enabled, onCheckedChange = { onToggle(rule) })
@@ -445,7 +588,8 @@ private fun RulesScreen(
                                 },
                                 rule.bodyContains.takeIf { it.isNotBlank() }?.let { strings.getString(R.string.rule_body_label, it) }
                             ).joinToString("  •  "),
-                            style = MaterialTheme.typography.bodySmall
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Muted
                         )
                     }
                     Row(Modifier.align(Alignment.End)) {
@@ -460,8 +604,11 @@ private fun RulesScreen(
     }
 }
 
-private fun mask(value: String) =
-    if (value.length < 8) value else value.take(5) + "•••" + value.takeLast(4)
+private fun maskTarget(value: String, type: TargetType): String = when (type) {
+    TargetType.SMS -> value.filter(Char::isDigit).takeLast(4).let { "•••• $it" }
+    TargetType.WEBHOOK -> runCatching { java.net.URI(value).host }
+        .getOrNull()?.let { "https://$it" } ?: "HTTPS webhook"
+}
 
 @Composable
 private fun RuleEditor(old: RelayRule?, close: () -> Unit, save: (RelayRule) -> Unit) {
@@ -479,14 +626,42 @@ private fun RuleEditor(old: RelayRule?, close: () -> Unit, save: (RelayRule) -> 
     var showAppPicker by remember { mutableStateOf(false) }
     val installedApps = remember(context) { loadLaunchableApps(context) }
     val selectedApp = installedApps.firstOrNull { it.packageName == sender }
+    val targetIsValid = when (type) {
+        TargetType.SMS -> target.filter(Char::isDigit).length >= 7
+        TargetType.WEBHOOK -> runCatching {
+            val uri = java.net.URI(target.trim())
+            uri.scheme.equals("https", true) && !uri.host.isNullOrBlank()
+        }.getOrDefault(false)
+    }
+    val senderIsValid = source != SourceType.SMS || !specificSmsSender ||
+        sender.filter(Char::isDigit).length >= 7
+    val candidate = RelayRule(
+        id = old?.id ?: "draft",
+        name = name.trim(),
+        sourceType = source,
+        senderContains = if (source == SourceType.SMS && !specificSmsSender) "" else sender.trim(),
+        exactSmsSender = source == SourceType.SMS && specificSmsSender,
+        bodyContains = body.trim(),
+        targetType = type,
+        target = target.trim()
+    )
 
     AlertDialog(
         onDismissRequest = close,
         title = { Text(if (old == null) strings.getString(R.string.dialog_new_rule) else strings.getString(R.string.dialog_edit_rule)) },
         text = {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 520.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 item {
-                    OutlinedTextField(name, { name = it }, label = { Text(strings.getString(R.string.field_rule_name)) }, singleLine = true)
+                    OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text(strings.getString(R.string.field_rule_name)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
                     Spacer(Modifier.height(8.dp))
                     Text(strings.getString(R.string.field_source), fontWeight = FontWeight.SemiBold)
                     Row {
@@ -551,13 +726,19 @@ private fun RuleEditor(old: RelayRule?, close: () -> Unit, save: (RelayRule) -> 
                         }
                         if (specificSmsSender) {
                             OutlinedTextField(
-                                sender,
-                                { sender = it },
+                                value = sender,
+                                onValueChange = { sender = it },
                                 label = { Text(strings.getString(R.string.field_sms_sender_number)) },
                                 supportingText = {
-                                    Text(strings.getString(R.string.field_sms_sender_number_hint))
+                                    Text(
+                                        if (sender.isBlank() || senderIsValid) {
+                                            strings.getString(R.string.field_sms_sender_number_hint)
+                                        } else strings.getString(R.string.phone_number_invalid)
+                                    )
                                 },
-                                singleLine = true
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                                modifier = Modifier.fillMaxWidth()
                             )
                         }
                     } else {
@@ -593,12 +774,33 @@ private fun RuleEditor(old: RelayRule?, close: () -> Unit, save: (RelayRule) -> 
                             Icon(Icons.Default.ArrowDropDown, contentDescription = null)
                         }
                     }
-                    OutlinedTextField(body, { body = it }, label = { Text(strings.getString(R.string.field_body)) }, singleLine = true)
                     OutlinedTextField(
-                        target,
-                        { target = it },
+                        value = body,
+                        onValueChange = { body = it },
+                        label = { Text(strings.getString(R.string.field_body)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = target,
+                        onValueChange = { target = it },
                         label = { Text(if (type == TargetType.SMS) strings.getString(R.string.field_sms_target) else strings.getString(R.string.field_webhook_target)) },
-                        singleLine = true
+                        supportingText = {
+                            if (target.isNotBlank() && !targetIsValid) {
+                                Text(
+                                    strings.getString(
+                                        if (type == TargetType.SMS) R.string.phone_number_invalid
+                                        else R.string.webhook_url_invalid
+                                    ),
+                                    color = MaterialTheme.colorScheme.error
+                                )
+                            }
+                        },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = if (type == TargetType.SMS) KeyboardType.Phone else KeyboardType.Uri
+                        ),
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
@@ -622,9 +824,7 @@ private fun RuleEditor(old: RelayRule?, close: () -> Unit, save: (RelayRule) -> 
                         )
                     )
                 },
-                enabled = name.isNotBlank() && target.isNotBlank() &&
-                    (source != SourceType.SMS || !specificSmsSender || sender.isNotBlank()) &&
-                    (type != TargetType.WEBHOOK || target.startsWith("https://"))
+                enabled = candidate.isValid()
             ) { Text(strings.getString(R.string.action_save)) }
         },
         dismissButton = { TextButton(onClick = close) { Text(strings.getString(R.string.action_cancel)) } }
@@ -718,35 +918,94 @@ private fun AppPickerDialog(
 @Composable
 private fun LogsScreen(store: RelayStore, strings: Resources) {
     var logs by remember { mutableStateOf(store.logs()) }
-    Column(Modifier.padding(16.dp)) {
+    var confirmClear by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxSize().padding(horizontal = 18.dp, vertical = 14.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                strings.getString(R.string.logs_title),
-                style = MaterialTheme.typography.titleMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.weight(1f)
-            )
-            TextButton(onClick = { store.clearLogs(); logs = emptyList() }) { Text(strings.getString(R.string.logs_clear_all)) }
-        }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(logs) { log ->
-                ListItem(
-                    headlineContent = { Text(log.ruleName) },
-                    supportingContent = {
-                        Text(
-                            "${log.sender} · ${SimpleDateFormat("MM/dd HH:mm", Locale.KOREA).format(Date(log.time))}\n${log.detail}"
-                        )
-                    },
-                    leadingContent = {
-                        Icon(
-                            if (log.success) Icons.Default.CheckCircle else Icons.Default.Error,
-                            null,
-                            tint = if (log.success) Color(0xFF2E7D32) else Color(0xFFB3261E)
-                        )
-                    }
+            Column(Modifier.weight(1f)) {
+                Text(
+                    strings.getString(R.string.logs_title),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = Ink
+                )
+                Text(
+                    strings.getString(R.string.logs_count_format, logs.size),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Muted
                 )
             }
+            if (logs.isNotEmpty()) {
+                TextButton(onClick = { confirmClear = true }) {
+                    Text(strings.getString(R.string.logs_clear_all), color = MaterialTheme.colorScheme.error)
+                }
+            }
         }
+        Spacer(Modifier.height(12.dp))
+        if (logs.isEmpty()) {
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = MaterialTheme.shapes.extraLarge,
+                colors = CardDefaults.cardColors(containerColor = Color.White)
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 34.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Icon(Icons.Default.History, null, tint = Teal, modifier = Modifier.size(38.dp))
+                    Spacer(Modifier.height(12.dp))
+                    Text(strings.getString(R.string.logs_empty_title), fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(strings.getString(R.string.logs_empty_desc), color = Muted)
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(bottom = 20.dp)
+            ) {
+                items(logs) { log ->
+                    Card(
+                        shape = MaterialTheme.shapes.large,
+                        colors = CardDefaults.cardColors(containerColor = Color.White)
+                    ) {
+                        ListItem(
+                            headlineContent = { Text(log.ruleName, fontWeight = FontWeight.SemiBold) },
+                            supportingContent = {
+                                Text(
+                                    "${log.sender} · ${SimpleDateFormat("MM/dd HH:mm", Locale.getDefault()).format(Date(log.time))}\n${log.detail}",
+                                    color = Muted
+                                )
+                            },
+                            leadingContent = {
+                                Icon(
+                                    if (log.success) Icons.Default.CheckCircle else Icons.Default.Error,
+                                    null,
+                                    tint = if (log.success) Teal else MaterialTheme.colorScheme.error
+                                )
+                            }
+                        )
+                    }
+                }
+            }
+        }
+    }
+    if (confirmClear) {
+        AlertDialog(
+            onDismissRequest = { confirmClear = false },
+            title = { Text(strings.getString(R.string.logs_clear_confirm_title)) },
+            text = { Text(strings.getString(R.string.logs_clear_confirm_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    store.clearLogs()
+                    logs = emptyList()
+                    confirmClear = false
+                }) { Text(strings.getString(R.string.logs_clear_all), color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmClear = false }) { Text(strings.getString(R.string.action_cancel)) }
+            }
+        )
     }
 }
 
@@ -758,7 +1017,10 @@ private fun GuideScreen(strings: Resources) {
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         item {
-            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3CD))) {
+            Card(
+                shape = MaterialTheme.shapes.extraLarge,
+                colors = CardDefaults.cardColors(containerColor = Color(0xFFFFF3CD))
+            ) {
                 Column(Modifier.padding(18.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.Warning, null, tint = Color(0xFF8A6200))
@@ -770,17 +1032,23 @@ private fun GuideScreen(strings: Resources) {
                 }
             }
         }
-        item { Text(strings.getString(R.string.guide_steps_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         item {
-            Text(strings.getString(R.string.guide_steps_body))
+            Card(shape = MaterialTheme.shapes.extraLarge) {
+                Column(Modifier.padding(18.dp)) {
+                    Text(strings.getString(R.string.guide_steps_title), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(10.dp))
+                    Text(strings.getString(R.string.guide_steps_body), color = Muted)
+                }
+            }
         }
-        item { HorizontalDivider() }
-        item { Text(strings.getString(R.string.guide_scope_title), fontWeight = FontWeight.Bold) }
         item {
-            Text(
-                strings.getString(R.string.guide_scope_body),
-                color = Color.Gray
-            )
+            Card(shape = MaterialTheme.shapes.extraLarge) {
+                Column(Modifier.padding(18.dp)) {
+                    Text(strings.getString(R.string.guide_scope_title), fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    Text(strings.getString(R.string.guide_scope_body), color = Muted)
+                }
+            }
         }
     }
 }

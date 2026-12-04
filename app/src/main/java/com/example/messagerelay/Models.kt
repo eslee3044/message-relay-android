@@ -73,3 +73,16 @@ data class RelayLog(val time: Long, val ruleName: String, val sender: String, va
     fun json() = JSONObject().apply { put("time", time); put("rule", ruleName); put("sender", sender); put("success", success); put("detail", detail) }
     companion object { fun from(o: JSONObject) = RelayLog(o.getLong("time"), o.getString("rule"), o.getString("sender"), o.getBoolean("success"), o.getString("detail")) }
 }
+
+fun RelayRule.isValid(): Boolean = when {
+    name.isBlank() || target.isBlank() -> false
+    sourceType == SourceType.SMS && exactSmsSender && normalizePhoneNumber(senderContains).length < 7 -> false
+    targetType == TargetType.SMS && normalizePhoneNumber(target).length < 7 -> false
+    targetType == TargetType.WEBHOOK && !isValidHttpsUrl(target) -> false
+    else -> true
+}
+
+private fun isValidHttpsUrl(value: String): Boolean = runCatching {
+    val uri = java.net.URI(value.trim())
+    uri.scheme.equals("https", ignoreCase = true) && !uri.host.isNullOrBlank()
+}.getOrDefault(false)

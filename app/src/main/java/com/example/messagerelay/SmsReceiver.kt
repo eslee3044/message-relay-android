@@ -6,6 +6,10 @@ import android.content.Intent
 import android.provider.Telephony
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 class SmsReceiver : BroadcastReceiver() {
@@ -13,21 +17,31 @@ class SmsReceiver : BroadcastReceiver() {
         if (intent.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
         val store = RelayStore(context)
         if (!store.isRunning()) return
-        val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent)
+        val messages = runCatching { Telephony.Sms.Intents.getMessagesFromIntent(intent) }
+            .getOrDefault(emptyArray<android.telephony.SmsMessage>())
+        if (messages.isEmpty()) return
         val grouped = messages.groupBy { it.originatingAddress.orEmpty() }
         val pending = goAsync()
-        CoroutineScope(Dispatchers.IO).launch {
-            grouped.forEach { (sender, parts) ->
-                val body = parts.joinToString("") { it.messageBody.orEmpty() }
-                store.rules()
-                    .filter { it.matches(SourceType.SMS, sender, body) }
-                    .forEach {
-                        RelayDispatcher.forward(
-                            context, store, it, SourceType.SMS, sender, body
-                        )
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                val rules = store.rules()
+                grouped.forEach { (sender, parts) ->
+                    val body = parts.joinToString("") { it.messageBody.orEmpty() }
+                    coroutineScope {
+                        rules.filter { it.matches(SourceType.SMS, sender, body) }
+                            .map { rule ->
+                                async {
+                                    RelayDispatcher.forward(
+                                        context.applicationContext, store, rule, SourceType.SMS, sender, body
+                                    )
+                                }
+                            }
+                            .awaitAll()
+                        }
                     }
+            } finally {
+                pending.finish()
             }
-            pending.finish()
         }
     }
 }

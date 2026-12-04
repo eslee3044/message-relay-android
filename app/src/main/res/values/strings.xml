@@ -9,6 +9,12 @@
     <string name="status_running_desc">Safely forward matching new messages.</string>
     <string name="status_stopped">Auto relay paused</string>
     <string name="status_stopped_desc">Turn on the switch to start listening for incoming messages.</string>
+    <string name="add_rule_before_start_message">Add and enable at least one rule before starting relay.</string>
+    <string name="permission_required_message">Required permissions were not granted. Relay remains paused.</string>
+    <string name="activation_incomplete_message">Setup is incomplete. Check the required permissions and try again.</string>
+    <string name="configuration_paused_message">Relay paused because the updated rules need permissions or an active rule.</string>
+    <string name="rules_section_title">Your rules</string>
+    <string name="rules_count_format">%1$d active · %2$d total</string>
     <string name="empty_state_title">No relay rules yet</string>
     <string name="empty_state_desc">Tap the + button to create your first rule.</string>
     <string name="rule_target_format">%1$s · %2$s</string>
@@ -28,6 +34,8 @@
     <string name="notification_listener_label">Message Relay notification access</string>
     <string name="action_edit">Edit</string>
     <string name="action_delete">Delete</string>
+    <string name="delete_rule_title">Delete this rule?</string>
+    <string name="delete_rule_message">“%1$s” will be removed.</string>
     <string name="dialog_new_rule">New relay rule</string>
     <string name="dialog_edit_rule">Edit relay rule</string>
     <string name="field_rule_name">Rule name</string>
@@ -39,6 +47,8 @@
     <string name="sms_sender_specific">Specific phone number</string>
     <string name="field_sms_sender_number">Sender phone number</string>
     <string name="field_sms_sender_number_hint">Example: 010-1234-5678 or +82 10-1234-5678</string>
+    <string name="phone_number_invalid">Enter a valid phone number with at least 7 digits.</string>
+    <string name="webhook_url_invalid">Enter a valid HTTPS URL, for example https://example.com/hook.</string>
     <string name="field_notification_app">App to detect</string>
     <string name="select_app_title">Select an app</string>
     <string name="search_apps">Search apps</string>
@@ -50,7 +60,12 @@
     <string name="action_save">Save</string>
     <string name="action_cancel">Cancel</string>
     <string name="logs_title">Recent relay history</string>
+    <string name="logs_count_format">%1$d recent entries</string>
+    <string name="logs_empty_title">No relay history yet</string>
+    <string name="logs_empty_desc">Results will appear here when a rule runs.</string>
     <string name="logs_clear_all">Clear all</string>
+    <string name="logs_clear_confirm_title">Clear relay history?</string>
+    <string name="logs_clear_confirm_message">This removes all saved relay results from this device.</string>
     <string name="guide_privacy_title">Privacy</string>
     <string name="guide_privacy_body">Only forward to devices you own and trusted recipients. One-time passcodes and financial messages are sensitive information and should not be forwarded at someone else’s request.</string>
     <string name="guide_steps_title">How to use</string>
